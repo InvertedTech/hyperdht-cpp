@@ -10,6 +10,7 @@
 #include <uv.h>
 
 #include <cstring>
+#include <string>
 
 #include "silent_seed.hpp"
 
@@ -639,6 +640,123 @@ TEST(CAPI, ServerListeningWaitsForFirstAnnounceCycle) {
     uv_run(&loop, UV_RUN_DEFAULT);
     hyperdht_free(dht);
     uv_loop_close(&loop);
+}
+
+// IT.Network fork: hyperdht_stream_destroy aborts without the peer's help.
+// Loopback testnet (bootstrapper + server + client, all on 127.0.0.1): once
+// the client stream is open, destroying it fires the client's on_close
+// synchronously-or-soon, and the server's stream closes too (UDX destroy
+// packet) even though the server never calls close.
+namespace {
+struct DestroyCtx {
+    hyperdht_t* server_dht = nullptr;
+    hyperdht_stream_t* server_stream = nullptr;
+    hyperdht_stream_t* client_stream = nullptr;
+    int listening = 0;
+    int bootstrapped = 0;
+    int server_open = 0;
+    int client_open = 0;
+    int client_closed = 0;
+    int server_closed = 0;
+    int connect_err = 1;
+};
+}  // namespace
+
+TEST(CAPI, StreamDestroyAbortsBothSides) {
+    uv_loop_t loop;
+    uv_loop_init(&loop);
+
+    uv_udp_t probe;
+    uv_udp_init(&loop, &probe);
+    sockaddr_in any{};
+    uv_ip4_addr("127.0.0.1", 0, &any);
+    ASSERT_EQ(uv_udp_bind(&probe, reinterpret_cast<const sockaddr*>(&any), 0), 0);
+    sockaddr_storage name{};
+    int len = sizeof(name);
+    uv_udp_getsockname(&probe, reinterpret_cast<sockaddr*>(&name), &len);
+    const uint16_t port = ntohs(reinterpret_cast<sockaddr_in*>(&name)->sin_port);
+    uv_close(reinterpret_cast<uv_handle_t*>(&probe), nullptr);
+    uv_run(&loop, UV_RUN_NOWAIT);
+
+    const std::string addr = "127.0.0.1:" + std::to_string(port);
+    const char* nodes[1] = {addr.c_str()};
+    hyperdht_t* boot = hyperdht_create_bootstrapper(&loop, "127.0.0.1", port, nullptr);
+    ASSERT_NE(boot, nullptr);
+    ASSERT_EQ(hyperdht_bind(boot, 0), 0);
+
+    hyperdht_opts_t opts;
+    hyperdht_opts_default(&opts);
+    opts.host = "127.0.0.1";
+    opts.nodes = nodes;
+    opts.nodes_len = 1;
+    hyperdht_t* a = hyperdht_create(&loop, &opts);
+    hyperdht_t* b = hyperdht_create(&loop, &opts);
+    ASSERT_NE(a, nullptr);
+    ASSERT_NE(b, nullptr);
+    ASSERT_EQ(hyperdht_bind(a, 0), 0);
+    ASSERT_EQ(hyperdht_bind(b, 0), 0);
+
+    DestroyCtx ctx;
+    ctx.server_dht = a;
+    auto run_until = [&](auto done) {
+        const auto deadline = uv_hrtime() + 20000000000ULL;
+        while (!done() && uv_hrtime() < deadline) uv_run(&loop, UV_RUN_ONCE);
+    };
+
+    hyperdht_on_bootstrapped(a, +[](void* ud) { ++static_cast<DestroyCtx*>(ud)->bootstrapped; }, &ctx);
+    hyperdht_on_bootstrapped(b, +[](void* ud) { ++static_cast<DestroyCtx*>(ud)->bootstrapped; }, &ctx);
+    run_until([&] { return ctx.bootstrapped == 2; });
+    ASSERT_EQ(ctx.bootstrapped, 2);
+
+    hyperdht_keypair_t kp;
+    hyperdht_keypair_generate(&kp);
+    hyperdht_server_t* srv = hyperdht_server_create(a);
+    ASSERT_NE(srv, nullptr);
+    hyperdht_server_on_listening(srv, +[](void* ud) { ++static_cast<DestroyCtx*>(ud)->listening; }, &ctx);
+    ASSERT_EQ(hyperdht_server_listen(srv, &kp,
+        +[](const hyperdht_connection_t* conn, void* ud) {
+            auto* c = static_cast<DestroyCtx*>(ud);
+            c->server_stream = hyperdht_stream_open(c->server_dht, conn,
+                +[](void* u) { ++static_cast<DestroyCtx*>(u)->server_open; },
+                nullptr,
+                +[](void* u) { ++static_cast<DestroyCtx*>(u)->server_closed; },
+                c);
+        }, &ctx), 0);
+    run_until([&] { return ctx.listening == 1; });
+    ASSERT_EQ(ctx.listening, 1);
+
+    ASSERT_EQ(hyperdht_connect_and_open_stream(b, kp.public_key,
+        +[](int err, hyperdht_stream_t* s, void* ud) {
+            auto* c = static_cast<DestroyCtx*>(ud);
+            c->connect_err = err;
+            c->client_stream = s;
+        },
+        +[](void* ud) { ++static_cast<DestroyCtx*>(ud)->client_open; },
+        nullptr,
+        +[](void* ud) { ++static_cast<DestroyCtx*>(ud)->client_closed; },
+        &ctx), 0);
+    run_until([&] { return ctx.client_open == 1 && ctx.server_open == 1; });
+    ASSERT_EQ(ctx.connect_err, 0);
+    ASSERT_EQ(ctx.client_open, 1);
+    ASSERT_EQ(ctx.server_open, 1);
+
+    hyperdht_stream_destroy(ctx.client_stream);
+    ctx.client_stream = nullptr;
+    run_until([&] { return ctx.client_closed == 1 && ctx.server_closed == 1; });
+    EXPECT_EQ(ctx.client_closed, 1);
+    EXPECT_EQ(ctx.server_closed, 1);
+
+    hyperdht_stream_destroy(nullptr);  // no crash
+
+    hyperdht_keypair_zero(&kp);
+    hyperdht_destroy(boot, nullptr, nullptr);
+    hyperdht_destroy(a, nullptr, nullptr);
+    hyperdht_destroy(b, nullptr, nullptr);
+    uv_run(&loop, UV_RUN_DEFAULT);
+    hyperdht_free(boot);
+    hyperdht_free(a);
+    hyperdht_free(b);
+    EXPECT_EQ(uv_loop_close(&loop), 0);
 }
 
 // Null-this tolerance on the new server-level and DHT-level FFI adds.

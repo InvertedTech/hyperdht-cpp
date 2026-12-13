@@ -239,6 +239,13 @@ void hyperdht_stream_close(hyperdht_stream_t* stream) {
     stream->duplex->end();
 }
 
+void hyperdht_stream_destroy(hyperdht_stream_t* stream) {
+    if (!stream || stream->closed || !stream->duplex) return;
+    // Abortive close: udx_stream_destroy → on_udx_close → stream_fire_close,
+    // which fires on_close and frees the wrapper (possibly synchronously).
+    stream->duplex->destroy(0);
+}
+
 int hyperdht_stream_is_open(const hyperdht_stream_t* stream) {
     if (!stream || !stream->duplex) return 0;
     return stream->duplex->is_connected() ? 1 : 0;

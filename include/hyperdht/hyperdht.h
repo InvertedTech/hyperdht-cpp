@@ -678,6 +678,17 @@ HYPERDHT_API void hyperdht_stream_resume(hyperdht_stream_t* stream);
 HYPERDHT_API void hyperdht_stream_close(hyperdht_stream_t* stream);
 
 /**
+ * Abort the stream immediately (JS `stream.destroy()`), without waiting for
+ * the peer to finish. The peer is sent a UDX destroy packet; buffered and
+ * unacknowledged writes are discarded and their drain callbacks never fire.
+ *
+ * `on_close` fires exactly once, possibly synchronously inside this call,
+ * and the handle is freed right after it returns — do not use `stream` after
+ * calling this. Safe on NULL or an already-closed stream.
+ */
+HYPERDHT_API void hyperdht_stream_destroy(hyperdht_stream_t* stream);
+
+/**
  * Check if the stream has completed the header exchange and is ready.
  */
 HYPERDHT_API int hyperdht_stream_is_open(const hyperdht_stream_t* stream);
