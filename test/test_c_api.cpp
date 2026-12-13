@@ -609,6 +609,38 @@ TEST(CAPI, FirewallDoneTolleratesNull) {
     SUCCEED();
 }
 
+// IT.Network fork: 'listening' waits for the announcer's first update cycle
+// (JS awaits announcer.start()). With a seed that never answers, the walk is
+// still pending when listen() returns, so the event must not have fired yet;
+// it fires once the walk times out and the cycle settles.
+TEST(CAPI, ServerListeningWaitsForFirstAnnounceCycle) {
+    uv_loop_t loop;
+    uv_loop_init(&loop);
+    SilentSeed seed(&loop);
+    hyperdht_t* dht = hyperdht_create(&loop, &seed.opts);
+    ASSERT_NE(dht, nullptr);
+    ASSERT_EQ(hyperdht_bind(dht, 0), 0);
+
+    hyperdht_server_t* srv = hyperdht_server_create(dht);
+    ASSERT_NE(srv, nullptr);
+    int fired = 0;
+    hyperdht_server_on_listening(srv, +[](void* ud) { ++*static_cast<int*>(ud); }, &fired);
+    hyperdht_keypair_t kp;
+    hyperdht_keypair_generate(&kp);
+    ASSERT_EQ(hyperdht_server_listen(srv, &kp, +[](const hyperdht_connection_t*, void*) {}, nullptr), 0);
+    EXPECT_EQ(fired, 0);
+
+    const auto deadline = uv_hrtime() + 30000000000ULL;
+    while (!fired && uv_hrtime() < deadline) uv_run(&loop, UV_RUN_ONCE);
+    EXPECT_EQ(fired, 1);
+
+    hyperdht_destroy(dht, NULL, NULL);
+    seed.close();
+    uv_run(&loop, UV_RUN_DEFAULT);
+    hyperdht_free(dht);
+    uv_loop_close(&loop);
+}
+
 // Null-this tolerance on the new server-level and DHT-level FFI adds.
 TEST(CAPI, NewFunctionsTolerateNullThis) {
     // Server accessors

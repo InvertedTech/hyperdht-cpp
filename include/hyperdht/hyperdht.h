@@ -1081,6 +1081,8 @@ HYPERDHT_API int  hyperdht_server_public_key(const hyperdht_server_t* srv,
  * Install a 'listening' event callback — fires ONCE after the announcer
  * finishes its first cycle, when the server is fully ready to accept
  * peers. JS parity: `server.on('listening', ...)` at server.js:195.
+ * When the first cycle has nothing to query it fires synchronously inside
+ * `hyperdht_server_listen`; otherwise on a later loop turn (IT.Network fork).
  *
  * A later `close() + listen()` cycle re-arms the hook.
  */

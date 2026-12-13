@@ -121,8 +121,6 @@ void Announcer::start() {
     alive_ = std::make_shared<bool>(true);
     last_drift_refresh_ms_ = 0;
 
-    update();
-
     // Re-announce timer (~5 min)
     bg_timer_ = new uv_timer_t;
     uv_timer_init(socket_.loop(), bg_timer_);
@@ -134,6 +132,10 @@ void Announcer::start() {
     uv_timer_init(socket_.loop(), ping_timer_);
     ping_timer_->data = this;
     uv_timer_start(ping_timer_, on_ping_timer, RELAY_PING_MS, RELAY_PING_MS);
+
+    // Last: an empty walk settles synchronously and may run the first-update
+    // hook, whose owner is allowed to tear this announcer down.
+    update();
 }
 
 void Announcer::stop(std::function<void()> on_done) {
@@ -535,6 +537,11 @@ void Announcer::maybe_publish() {
         // JS resumes pings after the full successful update, including withdrawals.
         if (published && !pinging_ && ping_timer_)
             uv_timer_start(ping_timer_, on_ping_timer, 0, RELAY_PING_MS);
+        if (first_update_cb_) {
+            auto cb = std::move(first_update_cb_);
+            first_update_cb_ = nullptr;
+            cb();
+        }
     };
     std::vector<RelayNode> retired;
     if (running_) {

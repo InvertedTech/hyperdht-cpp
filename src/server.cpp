@@ -232,9 +232,10 @@ void Server::listen(const noise::Keypair& keypair, OnConnectionCb on_connection)
             });
     }
 
-    // Start the Announcer
+    // Start the Announcer. The router entry is registered first so a
+    // listening callback that fires synchronously (empty walk) already sees
+    // a reachable server.
     announcer_ = std::make_unique<announcer::Announcer>(socket_, keypair_, target_);
-    announcer_->start();
 
     // Set the peer record on the router entry (updated by announcer later)
     entry.record = announcer_->record();
@@ -243,11 +244,16 @@ void Server::listen(const noise::Keypair& keypair, OnConnectionCb on_connection)
     DHT_LOG( "  [server] Listening on %s\n",
             to_hex(keypair_.public_key.data(), 8).c_str());
 
-    // JS: server.js:195 — `emit('listening')` after announcer.start().
-    // Our listen() is synchronous, so fire the hook here on the same
-    // tick as listen() returns. Callers that registered on_listening()
-    // BEFORE listen() receive the notification immediately.
-    if (on_listening_cb_) on_listening_cb_();
+    // JS: server.js — `await this._announcer.start()` then `emit('listening')`.
+    // IT.Network fork: fire after the announcer's first update cycle has
+    // settled (walk + ANNOUNCE commits), not synchronously, so a client that
+    // looks the server up after 'listening' finds the record. The announcer
+    // is owned by this server, so its callbacks cannot outlive `this`.
+    announcer_->on_first_update([this] {
+        if (closed_ || !listening_) return;
+        if (on_listening_cb_) on_listening_cb_();
+    });
+    announcer_->start();
 }
 
 // ---------------------------------------------------------------------------

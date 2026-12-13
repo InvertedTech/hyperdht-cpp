@@ -136,10 +136,10 @@ public:
     // on_connection is called for each new peer that connects.
     void listen(const noise::Keypair& keypair, OnConnectionCb on_connection);
 
-    // JS: `emit('listening')` — server.js:195. Fires once the announcer
-    // has been started and the server is fully ready to accept peers.
-    // Our listen() is synchronous, so the callback fires on the same
-    // tick as listen() returns (unlike JS which awaits internal async).
+    // JS: `emit('listening')` — server.js:195. Fires once the announcer's
+    // first update cycle has settled (IT.Network fork; JS awaits
+    // `announcer.start()`). With nothing to query it fires synchronously
+    // inside listen(); otherwise on a later loop turn.
     //
     // A later listen() / close()+listen() cycle re-arms the hook.
     using OnListeningCb = std::function<void()>;

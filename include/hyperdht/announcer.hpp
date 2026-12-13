@@ -75,6 +75,15 @@ public:
     Announcer& operator=(const Announcer&) = delete;
 
     void start();
+
+    // One-shot hook fired when the first update cycle after start() has fully
+    // settled: the find_peer walk, every ANNOUNCE commit and any withdrawals.
+    // JS: Announcer.start() resolves after the first _runUpdate()
+    // (announcer.js `await this._active`). May fire synchronously inside
+    // start() when the walk has nothing to query. Never fires if the
+    // announcer is stopped first. Register before start().
+    void on_first_update(std::function<void()> cb) { first_update_cb_ = std::move(cb); }
+
     // Callback waits for pending announcements and withdrawals to settle.
     // Keep the RPC socket alive and run the loop until it fires.
     void stop(std::function<void()> on_done = nullptr);
@@ -218,6 +227,7 @@ private:
     uv_timer_t* ping_timer_ = nullptr;  // Relay keepalive (~3s)
     bool running_ = false;
     bool updating_ = false;
+    std::function<void()> first_update_cb_;
     bool pinging_ = false;
     bool periodic_update_pending_ = false;  // Also coalesces ordinary refresh requests.
 
