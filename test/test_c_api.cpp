@@ -11,6 +11,8 @@
 
 #include <cstring>
 
+#include "silent_seed.hpp"
+
 // ============================================================================
 // Keypair tests
 // ============================================================================
@@ -486,7 +488,8 @@ TEST(CAPI, QueryCancelStopsLookupCleanly) {
     uv_loop_t loop;
     uv_loop_init(&loop);
 
-    hyperdht_t* dht = hyperdht_create(&loop, NULL);
+    SilentSeed seed(&loop);
+    hyperdht_t* dht = hyperdht_create(&loop, &seed.opts);
     ASSERT_NE(dht, nullptr);
     hyperdht_bind(dht, 0);
 
@@ -509,6 +512,7 @@ TEST(CAPI, QueryCancelStopsLookupCleanly) {
     hyperdht_query_free(q);  // user owns the handle, must free
 
     hyperdht_destroy(dht, NULL, NULL);
+    seed.close();
     uv_run(&loop, UV_RUN_DEFAULT);
     hyperdht_free(dht);
     uv_loop_close(&loop);
@@ -518,7 +522,8 @@ TEST(CAPI, QueryCancelStopsLookupCleanly) {
 TEST(CAPI, QueryDoubleCancelIsNoop) {
     uv_loop_t loop;
     uv_loop_init(&loop);
-    hyperdht_t* dht = hyperdht_create(&loop, NULL);
+    SilentSeed seed(&loop);
+    hyperdht_t* dht = hyperdht_create(&loop, &seed.opts);
     ASSERT_NE(dht, nullptr);
     hyperdht_bind(dht, 0);
 
@@ -544,6 +549,7 @@ TEST(CAPI, QueryDoubleCancelIsNoop) {
 
     hyperdht_query_free(q);
     hyperdht_destroy(dht, NULL, NULL);
+    seed.close();
     uv_run(&loop, UV_RUN_DEFAULT);
     hyperdht_free(dht);
     uv_loop_close(&loop);
@@ -556,7 +562,8 @@ TEST(CAPI, QueryDoubleCancelIsNoop) {
 TEST(CAPI, QueryFreeDetachesCallbackOnLateDone) {
     uv_loop_t loop;
     uv_loop_init(&loop);
-    hyperdht_t* dht = hyperdht_create(&loop, NULL);
+    SilentSeed seed(&loop);
+    hyperdht_t* dht = hyperdht_create(&loop, &seed.opts);
     ASSERT_NE(dht, nullptr);
     hyperdht_bind(dht, 0);
 
@@ -580,6 +587,7 @@ TEST(CAPI, QueryFreeDetachesCallbackOnLateDone) {
     EXPECT_EQ(ctx.done_calls, 0);  // silent — callback was detached
 
     hyperdht_destroy(dht, NULL, NULL);
+    seed.close();
     uv_run(&loop, UV_RUN_DEFAULT);
     hyperdht_free(dht);
     uv_loop_close(&loop);

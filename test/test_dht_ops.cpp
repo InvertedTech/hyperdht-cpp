@@ -12,6 +12,8 @@
 #include "hyperdht/dht.hpp"
 #include "hyperdht/hyperdht.h"
 
+#include "silent_seed.hpp"
+
 using namespace hyperdht;
 using namespace hyperdht::dht_ops;
 using namespace hyperdht::rpc;
@@ -479,6 +481,8 @@ TEST(DhtOps, FindPeerRandomKey) {
     our_id.fill(0x42);
     RpcSocket rpc(&loop, our_id);
     rpc.bind(0);
+    // Live public-network test: opt in explicitly (no implicit public fallback).
+    rpc.set_bootstrap_nodes(HyperDHT::default_bootstrap_nodes());
 
     // Random public key — unlikely to have any announcements
     std::array<uint8_t, 32> random_pk{};
@@ -621,7 +625,8 @@ TEST(CFindPeerTarget, BadInputsAndCancellation) {
     EXPECT_EQ(hyperdht_find_peer_target_ex(nullptr, target, nullptr, nullptr, nullptr), nullptr);
     uv_loop_t loop{};
     ASSERT_EQ(uv_loop_init(&loop), 0);
-    auto* client = hyperdht_create(&loop, nullptr);
+    SilentSeed seed(&loop);
+    auto* client = hyperdht_create(&loop, &seed.opts);
     ASSERT_NE(client, nullptr);
     ASSERT_EQ(hyperdht_bind(client, 0), 0);
     int done_calls = 0;
@@ -639,6 +644,7 @@ TEST(CFindPeerTarget, BadInputsAndCancellation) {
     EXPECT_EQ(done_calls, 1);
     hyperdht_query_free(q);
     hyperdht_destroy(client, nullptr, nullptr);
+    seed.close();
     uv_run(&loop, UV_RUN_DEFAULT);
     EXPECT_EQ(done_calls, 1);
     hyperdht_free(client);
