@@ -2438,6 +2438,32 @@ TEST(HyperDHT, ValidatedLocalAddressesPopulatedAtBind) {
     uv_loop_close(&loop);
 }
 
+// IT.Network fork — JS holepuncher.js localAddresses(): a socket bound to
+// 127.0.0.1 advertises only that address, never the machine's interfaces.
+TEST(HyperDHT, LoopbackBindAdvertisesOnlyLoopback) {
+    uv_loop_t loop;
+    uv_loop_init(&loop);
+
+    DhtOptions opts;
+    opts.host = "127.0.0.1";
+    HyperDHT dht(&loop, opts);
+    ASSERT_EQ(dht.bind(), 0);
+
+    const auto& validated = dht.validated_local_addresses();
+    ASSERT_EQ(validated.size(), 1u);
+    EXPECT_EQ(validated[0].host_string(), "127.0.0.1");
+    EXPECT_EQ(validated[0].port, dht.port());
+
+    auto direct = holepunch::local_addresses(1234, "127.0.0.1");
+    ASSERT_EQ(direct.size(), 1u);
+    EXPECT_EQ(direct[0].host_string(), "127.0.0.1");
+    EXPECT_EQ(direct[0].port, 1234);
+
+    dht.destroy();
+    uv_run(&loop, UV_RUN_DEFAULT);
+    uv_loop_close(&loop);
+}
+
 // ---------------------------------------------------------------------------
 // Finding J — never call udx_stream_destroy() on a stream whose teardown is
 // already in flight.

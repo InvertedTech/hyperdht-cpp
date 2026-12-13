@@ -2395,8 +2395,13 @@ void run_round1(std::shared_ptr<PunchState> state, Round1Ctx ctx) {
 // JS: .analysis/js/hyperdht/lib/holepuncher.js:337-354 (localAddresses)
 // ---------------------------------------------------------------------------
 
-std::vector<Ipv4Address> local_addresses(uint16_t port) {
+std::vector<Ipv4Address> local_addresses(uint16_t port, const std::string& bind_host) {
     std::vector<Ipv4Address> addrs;
+
+    if (bind_host == "127.0.0.1") {
+        addrs.push_back(Ipv4Address::from_string(bind_host, port));
+        return addrs;
+    }
 
     uv_interface_address_t* info = nullptr;
     int count = 0;

@@ -293,7 +293,7 @@ int HyperDHT::bind() {
     //
     // Use the ACTUAL bound port (`socket_->port()`) — `opts_.port` may
     // be 0 for ephemeral binds, which would give peers a dead address.
-    auto raw_locals = holepunch::local_addresses(socket_->port());
+    auto raw_locals = holepunch::local_addresses(socket_->port(), opts_.host);
     validated_local_addresses_ = validate_local_addresses(raw_locals);
     DHT_LOG("  [dht] §16: %zu validated local interface(s) "
             "(from %zu enumerated)\n",
@@ -580,7 +580,7 @@ std::vector<compact::Ipv4Address> HyperDHT::local_addresses_now() {
     // (which is 0 for ephemeral binds). Keeping the expression identical is
     // what makes this a pure freshness change and not a behaviour change.
     validated_local_addresses_ =
-        validate_local_addresses(holepunch::local_addresses(socket_->port()));
+        validate_local_addresses(holepunch::local_addresses(socket_->port(), opts_.host));
     return validated_local_addresses_;
 }
 

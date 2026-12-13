@@ -937,7 +937,7 @@ static void on_handshake_success(std::shared_ptr<ConnState> state,
             }
 
             if (!server_addresses.empty()) {
-                auto my_local = holepunch::local_addresses(0);
+                auto my_local = holepunch::local_addresses(0, state->dht->host());
                 auto matched = holepunch::match_address(
                     my_local, server_addresses);
                 auto lan_addr = matched.value_or(server_addresses[0]);

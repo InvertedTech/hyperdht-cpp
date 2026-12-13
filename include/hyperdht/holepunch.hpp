@@ -582,7 +582,11 @@ void holepunch_connect(rpc::RpcSocket& socket,
 // Get all local IPv4 addresses from network interfaces.
 // Returns addresses with the given port. Excludes internal (loopback).
 // Falls back to 127.0.0.1 if no external addresses found.
-std::vector<compact::Ipv4Address> local_addresses(uint16_t port);
+// JS: a socket bound to 127.0.0.1 reports only itself (holepuncher.js
+// localAddresses: `if (host === '127.0.0.1') return [{ host, port }]`), so
+// pass the socket's bind host; an empty host means "not bound to loopback".
+std::vector<compact::Ipv4Address> local_addresses(uint16_t port,
+                                                  const std::string& bind_host = {});
 
 // connect-5/6 — port of the npm `bogon` module (JS: const { isBogon,
 // isReserved } = require('bogon'), used by connect.js getFirstRemoteAddress
