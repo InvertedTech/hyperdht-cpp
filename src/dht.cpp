@@ -121,6 +121,7 @@ HyperDHT::HyperDHT(uv_loop_t* loop, DhtOptions opts)
 
     socket_ = std::make_unique<rpc::RpcSocket>(loop_, our_id);
     socket_->set_bootstrap_node_count(opts_.bootstrap.size());
+    socket_->set_bootstrap_nodes(opts_.bootstrap);
 
     // tick-5: apply opts.ephemeral + the adaptive gate to the socket.
     // JS index.js:53 — `adaptive = typeof opts.ephemeral !== 'boolean' &&

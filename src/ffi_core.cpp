@@ -168,6 +168,36 @@ hyperdht_t* hyperdht_create(uv_loop_t* loop, const hyperdht_opts_t* opts) {
     return h;
 }
 
+hyperdht_t* hyperdht_create_bootstrapper(uv_loop_t* loop, const char* host,
+                                         uint16_t port,
+                                         const hyperdht_opts_t* opts) {
+    if (!loop || !host || port == 0) return nullptr;
+
+    hyperdht::DhtOptions cpp_opts;
+    if (opts) {
+        if (opts->connection_keep_alive != UINT64_MAX) {
+            cpp_opts.connection_keep_alive = opts->connection_keep_alive;
+        }
+        if (opts->seed_is_set) {
+            hyperdht::noise::Seed s{};
+            std::memcpy(s.data(), opts->seed, 32);
+            cpp_opts.seed = s;
+        }
+    }
+
+    try {
+        auto dht = hyperdht::HyperDHT::bootstrapper(loop, port, host,
+                                                    std::move(cpp_opts));
+        if (!dht) return nullptr;
+        auto* h = new (std::nothrow) hyperdht_s;
+        if (!h) return nullptr;
+        h->dht = std::move(dht);
+        return h;
+    } catch (...) {
+        return nullptr;
+    }
+}
+
 int hyperdht_bind(hyperdht_t* dht, uint16_t port) {
     if (!dht || !dht->dht) return -1;
     if (port != 0) {

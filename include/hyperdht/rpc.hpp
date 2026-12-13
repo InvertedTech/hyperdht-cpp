@@ -435,6 +435,13 @@ public:
     // JS caps nonpersistent address observations at max(1, bootstrapNodes.length).
     void set_bootstrap_node_count(size_t count) { bootstrap_sample_limit_ = count ? count : 1; }
 
+    // IT.Network fork (isolation): the configured bootstrap list. Queries
+    // started with an empty routing table and NAT sampling on a sparse table
+    // fall back to these nodes only, never to the public HyperDHT nodes
+    // (JS dht-rpc parity: queries seed from the configured bootstrap nodes).
+    void set_bootstrap_nodes(std::vector<compact::Ipv4Address> nodes) { bootstrap_nodes_ = std::move(nodes); }
+    const std::vector<compact::Ipv4Address>& bootstrap_nodes() const { return bootstrap_nodes_; }
+
     bool is_bootstrapped() const { return bootstrapped_; }
     void set_bootstrapped(bool b) { bootstrapped_ = b; }
 
@@ -499,6 +506,7 @@ private:
     nat::RingSampler ring_sampler_;
     std::vector<compact::Ipv4Address> bootstrap_sample_sources_;
     size_t bootstrap_sample_limit_ = 1;
+    std::vector<compact::Ipv4Address> bootstrap_nodes_;
     // Fresh sampler used only during a firewall probe, fed from the server
     // socket's PING_NAT replies, then swapped into ring_sampler_ on success.
     // JS: index.js:818,837-845 (`const natSampler = new NatSampler()` → swap).

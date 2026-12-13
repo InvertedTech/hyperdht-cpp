@@ -80,9 +80,9 @@ struct DhtOptions {
     // public BOOTSTRAP_NODES (constants.js) and auto-joins the public network
     // at construction. C++ leaves this list empty by default. bind() still
     // runs its initial walk using the configured seeds or routing table. An
-    // empty list does not supply public seeds for that walk. Later queries
-    // and NAT sampling have separate fallback rules. To seed from public
-    // nodes at bind time:
+    // empty list does not supply public seeds for that walk. IT.Network
+    // fork: later queries and NAT sampling fall back only to this list.
+    // To seed from public nodes:
     //   opts.bootstrap = HyperDHT::default_bootstrap_nodes();
     std::vector<compact::Ipv4Address> bootstrap;
 

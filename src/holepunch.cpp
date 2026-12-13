@@ -1323,7 +1323,8 @@ void discover_pool_addresses(
     PoolSocket& pool,
     const routing::RoutingTable& table,
     const compact::Ipv4Address& relay_addr,
-    std::function<void(bool)> on_done) {
+    std::function<void(bool)> on_done,
+    const std::vector<compact::Ipv4Address>& fallback_nodes) {
 
     struct DiscoverCtx {
         PoolSocket* pool;
@@ -1413,13 +1414,13 @@ void discover_pool_addresses(
     // Fallback: use bootstrap nodes when routing table is sparse. Try to
     // reach MAX_TARGETS so we still get >= MIN_SAMPLES successes even if
     // the carrier drops a packet or two.
+    //
+    // IT.Network fork (isolation): upstream used the hardcoded public
+    // HyperDHT nodes here; only the node's configured bootstrap list is used.
     if (targets.size() < MAX_TARGETS) {
-        static const char* bootstrap[] = {
-            "88.99.3.86", "142.93.90.113", "138.68.147.8"  // Public HyperDHT bootstrap
-        };
-        for (const auto& host : bootstrap) {
+        for (const auto& node : fallback_nodes) {
             if (targets.size() >= MAX_TARGETS) break;
-            add_target(Ipv4Address::from_string(host, 49737));
+            add_target(node);
         }
     }
 
@@ -1852,7 +1853,7 @@ void holepunch_connect(rpc::RpcSocket& socket,
                     addr_ok ? 1 : 0,
                     state->pool->nat_sampler().sampled(),
                     state->pool->nat_sampler().firewall());
-        });
+        }, socket.bootstrap_nodes());
 
     Round1Ctx ctx{
         .target = target,
@@ -2103,7 +2104,7 @@ void run_round1(std::shared_ptr<PunchState> state, Round1Ctx ctx) {
                             state->pool_sampling_done = true;
                             if (state->completed) return;
                             run_round1(state, std::move(ctx));
-                        });
+                        }, state->socket->bootstrap_nodes());
                 });
 
                 bool stable_ok = false;

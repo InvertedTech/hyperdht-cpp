@@ -1396,7 +1396,7 @@ void Server::start_punch_socket(uint32_t hp_id) {
             DHT_LOG("  [server] Punch-socket sampling done (id=%u, ok=%d)\n",
                     hp_id, ok ? 1 : 0);
             on_punch_sampling_done(hp_id);
-        });
+        }, socket_.bootstrap_nodes());
 }
 
 // Release the rounds parked while the punch socket was sampling. Fires

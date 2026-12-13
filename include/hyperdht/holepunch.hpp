@@ -253,11 +253,14 @@ private:
 
 // Discover pool socket's external address by PINGing DHT nodes.
 // Calls on_done(true) when enough samples collected, false on failure.
+// `fallback_nodes` (IT.Network fork) tops up a sparse routing table; pass the
+// owning socket's configured bootstrap list. Empty → no fallback targets.
 void discover_pool_addresses(
     PoolSocket& pool,
     const routing::RoutingTable& table,
     const compact::Ipv4Address& relay_addr,
-    std::function<void(bool)> on_done);
+    std::function<void(bool)> on_done,
+    const std::vector<compact::Ipv4Address>& fallback_nodes = {});
 
 // ---------------------------------------------------------------------------
 // Holepuncher — the UDP probe engine

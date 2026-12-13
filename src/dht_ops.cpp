@@ -26,14 +26,18 @@ std::array<uint8_t, 32> hash_public_key(const uint8_t* pubkey, size_t len) {
 }
 
 // ---------------------------------------------------------------------------
-// Bootstrap helper — adds the 3 public bootstrap nodes to a query
+// Bootstrap helper — seeds a query from the configured bootstrap nodes when
+// the routing table is empty.
+//
+// IT.Network fork (isolation): upstream added the 3 public HyperDHT nodes
+// here unconditionally, so private networks and nodes created without
+// public bootstrap leaked queries to the public network. Use the node's
+// configured list instead (empty → no seeds), matching JS dht-rpc.
 // ---------------------------------------------------------------------------
 
 static void add_default_bootstrap(query::Query& q, const rpc::RpcSocket& socket) {
     if (socket.table().size() == 0) {
-        q.add_bootstrap(compact::Ipv4Address::from_string("88.99.3.86", 49737));
-        q.add_bootstrap(compact::Ipv4Address::from_string("142.93.90.113", 49737));
-        q.add_bootstrap(compact::Ipv4Address::from_string("138.68.147.8", 49737));
+        for (const auto& node : socket.bootstrap_nodes()) q.add_bootstrap(node);
     }
 }
 

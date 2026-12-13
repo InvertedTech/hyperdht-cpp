@@ -118,10 +118,11 @@ typedef struct {
      *     peers so subsequent lookup/announce calls have something to
      *     walk from. Matches JS `new DHT()` default behaviour.
      *
-     * 0 = omit public seeds at bind time. The initial walk still runs,
+     * 0 = omit public seeds. The initial walk still runs,
      *     and completes without sending if it has no seeds or routing
-     *     entries. Some later queries and NAT sampling have public
-     *     fallback paths independent of this flag.
+     *     entries. IT.Network fork: later queries and NAT sampling fall
+     *     back only to the configured bootstrap list (`nodes`, or the
+     *     public nodes when this flag is 1), never to hardcoded nodes.
      */
     int use_public_bootstrap;
 
@@ -273,6 +274,30 @@ HYPERDHT_API void hyperdht_opts_default(hyperdht_opts_t* opts);
  * @return        new instance, or NULL on failure
  */
 HYPERDHT_API hyperdht_t* hyperdht_create(uv_loop_t* loop, const hyperdht_opts_t* opts);
+
+/**
+ * IT.Network fork addition. Create an instance that runs as a bootstrap
+ * node (C++ `HyperDHT::bootstrapper`, JS `DHT.bootstrapper(port, host)`):
+ * persistent, not firewalled, bound to the fixed `host:port`, with an
+ * address-derived node id and no upstream bootstrap list. Additional
+ * bootstrap nodes of the same network can be added with
+ * `hyperdht_add_node()`.
+ *
+ * @param loop  libuv event loop (must outlive the instance)
+ * @param host  concrete IPv4 address peers use to reach this node
+ *              (not 0.0.0.0); the node id is derived from host:port
+ * @param port  fixed, non-zero UDP port
+ * @param opts  optional; only `connection_keep_alive`, `seed` and
+ *              `seed_is_set` are used. `port`, `host`, `ephemeral`,
+ *              `use_public_bootstrap` and `nodes` are ignored.
+ * @return      new instance (call `hyperdht_bind(dht, 0)` next; destroy
+ *              and free as for `hyperdht_create`), or NULL on invalid
+ *              arguments or allocation failure
+ */
+HYPERDHT_API hyperdht_t* hyperdht_create_bootstrapper(uv_loop_t* loop,
+                                                      const char* host,
+                                                      uint16_t port,
+                                                      const hyperdht_opts_t* opts);
 
 /**
  * Bind the UDP socket. Called automatically by connect/listen if needed.
