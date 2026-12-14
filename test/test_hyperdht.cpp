@@ -649,6 +649,10 @@ TEST(HyperDHT, BootstrapperRejectsInvalidInputs) {
     EXPECT_EQ(HyperDHT::bootstrapper(&loop, 49737, "::"), nullptr);
     EXPECT_EQ(HyperDHT::bootstrapper(&loop, 49737, "not.an.ip"), nullptr);
 
+    // IT.Network fork: a non-empty bind host must also be IPv4.
+    EXPECT_EQ(HyperDHT::bootstrapper(&loop, 49737, "127.0.0.1", {}, "::"), nullptr);
+    EXPECT_EQ(HyperDHT::bootstrapper(&loop, 49737, "127.0.0.1", {}, "not.an.ip"), nullptr);
+
     uv_loop_close(&loop);
 }
 

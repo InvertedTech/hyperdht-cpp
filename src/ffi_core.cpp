@@ -174,6 +174,7 @@ hyperdht_t* hyperdht_create_bootstrapper(uv_loop_t* loop, const char* host,
     if (!loop || !host || port == 0) return nullptr;
 
     hyperdht::DhtOptions cpp_opts;
+    std::string bind_host;
     if (opts) {
         if (opts->connection_keep_alive != UINT64_MAX) {
             cpp_opts.connection_keep_alive = opts->connection_keep_alive;
@@ -183,11 +184,15 @@ hyperdht_t* hyperdht_create_bootstrapper(uv_loop_t* loop, const char* host,
             std::memcpy(s.data(), opts->seed, 32);
             cpp_opts.seed = s;
         }
+        if (opts->host && opts->host[0] != '\0') {
+            bind_host = opts->host;  // bind address (IT.Network fork)
+        }
     }
 
     try {
         auto dht = hyperdht::HyperDHT::bootstrapper(loop, port, host,
-                                                    std::move(cpp_opts));
+                                                    std::move(cpp_opts),
+                                                    bind_host);
         if (!dht) return nullptr;
         auto* h = new (std::nothrow) hyperdht_s;
         if (!h) return nullptr;

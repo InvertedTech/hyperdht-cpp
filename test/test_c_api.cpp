@@ -759,6 +759,77 @@ TEST(CAPI, StreamDestroyAbortsBothSides) {
     EXPECT_EQ(uv_loop_close(&loop), 0);
 }
 
+// IT.Network fork: hyperdht_create_bootstrapper honours opts->host as the
+// bind address. Emulates a 1:1 NAT (cloud public IP, Docker -p): the
+// advertised address 192.0.2.1 (TEST-NET-1) is not local, so binding it
+// fails, but binding 0.0.0.0 succeeds, keeps the advertised identity, and
+// the node answers on a local address.
+TEST(CAPI, BootstrapperBindsSeparateAddress) {
+    uv_loop_t loop;
+    uv_loop_init(&loop);
+
+    auto free_port = [&]() -> uint16_t {
+        uv_udp_t probe;
+        uv_udp_init(&loop, &probe);
+        sockaddr_in any{};
+        uv_ip4_addr("0.0.0.0", 0, &any);
+        EXPECT_EQ(uv_udp_bind(&probe, reinterpret_cast<const sockaddr*>(&any), 0), 0);
+        sockaddr_storage name{};
+        int len = sizeof(name);
+        uv_udp_getsockname(&probe, reinterpret_cast<sockaddr*>(&name), &len);
+        uv_close(reinterpret_cast<uv_handle_t*>(&probe), nullptr);
+        uv_run(&loop, UV_RUN_NOWAIT);
+        return ntohs(reinterpret_cast<sockaddr_in*>(&name)->sin_port);
+    };
+
+    // Default (no bind host) is unchanged: it binds the advertised,
+    // non-local address, which fails (EADDRNOTAVAIL, ip_nonlocal_bind=0).
+    hyperdht_t* legacy = hyperdht_create_bootstrapper(&loop, "192.0.2.1", free_port(), nullptr);
+    ASSERT_NE(legacy, nullptr);
+    EXPECT_NE(hyperdht_bind(legacy, 0), 0);
+    hyperdht_destroy(legacy, nullptr, nullptr);
+    uv_run(&loop, UV_RUN_DEFAULT);
+    hyperdht_free(legacy);
+
+    hyperdht_opts_t opts;
+    hyperdht_opts_default(&opts);
+    opts.host = "::";
+    EXPECT_EQ(hyperdht_create_bootstrapper(&loop, "192.0.2.1", 49737, &opts), nullptr);
+
+    const uint16_t port = free_port();
+    opts.host = "0.0.0.0";
+    hyperdht_t* boot = hyperdht_create_bootstrapper(&loop, "192.0.2.1", port, &opts);
+    ASSERT_NE(boot, nullptr);
+    ASSERT_EQ(hyperdht_bind(boot, 0), 0);
+    EXPECT_EQ(hyperdht_port(boot), port);
+    char host[46] = {};
+    uint16_t advertised_port = 0;
+    ASSERT_EQ(hyperdht_remote_address(boot, host, &advertised_port), 0);
+    EXPECT_STREQ(host, "192.0.2.1");
+    EXPECT_EQ(advertised_port, port);
+
+    hyperdht_opts_t client_opts;
+    hyperdht_opts_default(&client_opts);
+    client_opts.host = "127.0.0.1";
+    hyperdht_t* client = hyperdht_create(&loop, &client_opts);
+    ASSERT_NE(client, nullptr);
+    ASSERT_EQ(hyperdht_bind(client, 0), 0);
+
+    int ping = -1;
+    ASSERT_EQ(hyperdht_ping(client, "127.0.0.1", port,
+        +[](int success, void* ud) { *static_cast<int*>(ud) = success; }, &ping), 0);
+    const auto deadline = uv_hrtime() + 10000000000ULL;
+    while (ping == -1 && uv_hrtime() < deadline) uv_run(&loop, UV_RUN_ONCE);
+    EXPECT_EQ(ping, 1);
+
+    hyperdht_destroy(boot, nullptr, nullptr);
+    hyperdht_destroy(client, nullptr, nullptr);
+    uv_run(&loop, UV_RUN_DEFAULT);
+    hyperdht_free(boot);
+    hyperdht_free(client);
+    EXPECT_EQ(uv_loop_close(&loop), 0);
+}
+
 // Null-this tolerance on the new server-level and DHT-level FFI adds.
 TEST(CAPI, NewFunctionsTolerateNullThis) {
     // Server accessors

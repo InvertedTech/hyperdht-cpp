@@ -574,8 +574,13 @@ public:
     //   - bound to the given fixed port (not auto-ephemeral)
     //   - initialised with an empty bootstrap list (it IS the bootstrap)
     //
-    // Throws `std::invalid_argument` on invalid inputs (port 0,
-    // empty / wildcard / non-IPv4 host).
+    // IT.Network fork: `host` is the advertised address (node id). A
+    // non-empty `bind_host` is the IPv4 bind address (e.g. 0.0.0.0 behind
+    // 1:1 NAT, as JS binds `opts.host`); empty binds `host`. `opts.host`
+    // is ignored.
+    //
+    // Returns nullptr on invalid inputs (port 0, empty / wildcard /
+    // non-IPv4 host, non-IPv4 bind host).
     //
     // The caller still has to call `bind()` to actually open the
     // socket — the factory only constructs the instance so caller
@@ -584,7 +589,8 @@ public:
         uv_loop_t* loop,
         uint16_t port,
         const std::string& host,
-        DhtOptions opts = {});
+        DhtOptions opts = {},
+        const std::string& bind_host = {});
 
     // JS: HyperDHT.connectRawStream(encryptedStream, rawStream, remoteId)
     // — hyperdht/index.js:452-458.

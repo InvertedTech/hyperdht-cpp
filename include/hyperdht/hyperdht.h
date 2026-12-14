@@ -287,8 +287,12 @@ HYPERDHT_API hyperdht_t* hyperdht_create(uv_loop_t* loop, const hyperdht_opts_t*
  * @param host  concrete IPv4 address peers use to reach this node
  *              (not 0.0.0.0); the node id is derived from host:port
  * @param port  fixed, non-zero UDP port
- * @param opts  optional; only `connection_keep_alive`, `seed` and
- *              `seed_is_set` are used. `port`, `host`, `ephemeral`,
+ * @param opts  optional; only `connection_keep_alive`, `seed`,
+ *              `seed_is_set` and `host` are used. A non-empty `host` is
+ *              the IPv4 bind address (e.g. "0.0.0.0" or a private
+ *              address behind 1:1 NAT), as with JS
+ *              `DHT.bootstrapper(port, host, { host })`; NULL or empty
+ *              binds the advertised `host`. `port`, `ephemeral`,
  *              `use_public_bootstrap` and `nodes` are ignored.
  * @return      new instance (call `hyperdht_bind(dht, 0)` next; destroy
  *              and free as for `hyperdht_create`), or NULL on invalid

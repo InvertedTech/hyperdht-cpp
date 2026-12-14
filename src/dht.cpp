@@ -383,7 +383,8 @@ std::unique_ptr<HyperDHT> HyperDHT::bootstrapper(
     uv_loop_t* loop,
     uint16_t port,
     const std::string& host,
-    DhtOptions opts) {
+    DhtOptions opts,
+    const std::string& bind_host) {
 
     if (port == 0 || host.empty() ||
         host == "0.0.0.0" || host == "::") {
@@ -396,8 +397,23 @@ std::unique_ptr<HyperDHT> HyperDHT::bootstrapper(
         return nullptr;  // Host must be an IPv4 address
     }
 
+    // IT.Network fork: `host` is the advertised address (node id, NAT
+    // seed); a non-empty `bind_host` is the bind address, as in JS where
+    // `DHT.bootstrapper(port, host, opts)` binds `opts.host`. Needed behind
+    // 1:1 NAT (cloud public IPs, Docker port publishing), where the
+    // advertised address is not a local one. Empty keeps the previous
+    // behaviour of binding the advertised host. (`opts.host` defaults to
+    // 0.0.0.0, so it cannot signal an explicit choice and stays overridden.)
+    if (bind_host.empty()) {
+        opts.host = host;
+    } else {
+        struct sockaddr_in bind_probe{};
+        if (uv_ip4_addr(bind_host.c_str(), port, &bind_probe) != 0) {
+            return nullptr;  // Bind host must be an IPv4 address
+        }
+        opts.host = bind_host;
+    }
     opts.port = port;
-    opts.host = host;
     opts.ephemeral = false;
     opts.bootstrap.clear();  // A bootstrap node has no upstream bootstrap.
 
