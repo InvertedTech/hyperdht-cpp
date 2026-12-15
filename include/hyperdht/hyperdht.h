@@ -1194,6 +1194,101 @@ HYPERDHT_API int hyperdht_relay_stats_attempts(hyperdht_t* dht);
 HYPERDHT_API int hyperdht_relay_stats_successes(hyperdht_t* dht);
 HYPERDHT_API int hyperdht_relay_stats_aborts(hyperdht_t* dht);
 
+/* ── IT.Network fork: blind-relay node ────────────────────────────────── */
+
+/**
+ * A blind-relay node: the server side of the `blind-relay` protocol that
+ * `relay_through` clients and servers pair through (JS `blind-relay`
+ * RelayServer). The relay only forwards UDX packets between the two paired
+ * raw streams; the peers' SecretStream runs end to end through it, so the
+ * relay never holds a key for the relayed payload.
+ *
+ * Usage: listen with a normal `hyperdht_server_t` and, inside its connection
+ * callback, hand every connection to `hyperdht_relay_accept`. Optionally call
+ * `hyperdht_relay_check` from the server firewall to refuse banned or
+ * over-limit clients before the handshake completes. All calls must run on the
+ * DHT's loop thread. Close the relay before destroying the DHT.
+ */
+typedef struct hyperdht_relay_s hyperdht_relay_t;
+
+/** Relay-node error codes (distinct from the connect error codes above). */
+#define HYPERDHT_RELAY_ERR_BANNED  (-101) /**< Client key is temporarily banned. */
+#define HYPERDHT_RELAY_ERR_LIMIT   (-102) /**< A session limit would be exceeded. */
+#define HYPERDHT_RELAY_ERR_CLOSED  (-103) /**< The relay is closing or closed. */
+
+/**
+ * Relay limits. Always call `hyperdht_relay_opts_default()` first; new fields
+ * may be appended. Counts and timeouts must be non-zero; a rate of 0 means
+ * unlimited.
+ *
+ * Pair requests refused by a limit are ignored (as upstream does for its
+ * pairing cap), so the requesting peer's own pairing timeout fires. Rate caps
+ * are enforced by measurement, not shaping: a pair whose sustained rate
+ * exceeds `max_pair_bytes_per_sec` (with a burst allowance of four seconds at
+ * that rate) is torn down and the heavier sender's key is banned; while the
+ * relay-wide rate exceeds `max_relay_bytes_per_sec` (measured over windows of
+ * at least one second), new pairs are refused.
+ *
+ * A pair torn down by the relay (limit, idle timeout or close) is closed
+ * silently: libudx relay streams send no destroy packet, so each peer learns of
+ * the loss through its own stream timeout, as with upstream JS relays.
+ */
+typedef struct {
+    uint32_t max_sessions;          /**< Concurrent client connections (default 1024). */
+    uint32_t max_sessions_per_key;  /**< Per client public key (default 8). */
+    uint32_t max_pairs;             /**< Active relayed pairs, relay-wide (default 512). */
+    uint32_t max_pairs_per_key;     /**< Pending + active pair links per client key (default 16). */
+    uint32_t max_pending_pairings;  /**< Unmatched pair requests, relay-wide (default 1024). */
+    uint32_t pairing_timeout_ms;    /**< Unmatched request lifetime (default 15000). */
+    uint32_t idle_timeout_ms;       /**< Pair torn down after no traffic (default 60000). */
+    uint32_t ban_duration_ms;       /**< Temporary ban length (default 60000). */
+    uint64_t max_pair_bytes_per_sec;   /**< Per pair; 0 = unlimited (default 0). */
+    uint64_t max_relay_bytes_per_sec;  /**< Relay-wide; 0 = unlimited (default 0). */
+} hyperdht_relay_opts_t;
+
+/** Relay counters. Gauges are current values; the rest count since creation. */
+typedef struct {
+    uint64_t sessions;               /**< Gauge: connected clients. */
+    uint64_t pending_pairings;       /**< Gauge: unmatched pair requests. */
+    uint64_t active_pairs;           /**< Gauge: relayed pairs. */
+    uint64_t pairs_total;            /**< Pairs that were matched and relayed. */
+    uint64_t bytes_relayed;          /**< Bytes forwarded (UDX packets, both directions). */
+    uint64_t sessions_refused;       /**< Connections refused by limits or bans. */
+    uint64_t pairs_refused;          /**< Pair requests refused by limits or bans. */
+    uint64_t pairs_closed_idle;      /**< Pairs torn down by the idle timeout. */
+    uint64_t pairs_closed_rate;      /**< Pairs torn down by the per-pair rate cap. */
+    uint64_t bans;                   /**< Bans issued. */
+    uint64_t saturated;              /**< 1 while the relay-wide rate cap is exceeded (new pairs refused), else 0. */
+} hyperdht_relay_stats_t;
+
+HYPERDHT_API void hyperdht_relay_opts_default(hyperdht_relay_opts_t* opts);
+
+/** Create a relay bound to `dht`'s socket. `opts == NULL` uses the defaults.
+ *  Returns NULL on invalid arguments. */
+HYPERDHT_API hyperdht_relay_t* hyperdht_relay_create(hyperdht_t* dht,
+                                                     const hyperdht_relay_opts_t* opts);
+
+/** 0 if a client with this public key would currently be admitted, otherwise
+ *  a HYPERDHT_RELAY_ERR_* code. Suitable for a server firewall callback. */
+HYPERDHT_API int hyperdht_relay_check(hyperdht_relay_t* relay, const uint8_t remote_pk[32]);
+
+/**
+ * Take over a server connection as a relay session. Same contract as
+ * `hyperdht_stream_open`: call it synchronously inside the
+ * `hyperdht_connection_cb` that produced `conn`. Returns 0, -1 on invalid
+ * arguments, or a HYPERDHT_RELAY_ERR_* code; a refused connection is closed.
+ */
+HYPERDHT_API int hyperdht_relay_accept(hyperdht_relay_t* relay,
+                                       const hyperdht_connection_t* conn);
+
+HYPERDHT_API void hyperdht_relay_get_stats(hyperdht_relay_t* relay,
+                                           hyperdht_relay_stats_t* out);
+
+/** Destroy every session and relayed pair, then free the relay. `cb` fires
+ *  once teardown has finished (on a later loop turn). */
+HYPERDHT_API void hyperdht_relay_close(hyperdht_relay_t* relay,
+                                       hyperdht_close_cb cb, void* userdata);
+
 /**
  * Holepunch stats — per-strategy connect counts (JS parity:
  * `dht.stats.punches.{consistent,random,open}`). Used for telemetry.

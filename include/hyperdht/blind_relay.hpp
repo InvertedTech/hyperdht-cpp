@@ -297,6 +297,26 @@ public:
         std::chrono::steady_clock::time_point created_at = std::chrono::steady_clock::now();
     };
 
+    // Anti-DoS bounds (C++ hardening; JS blind-relay has neither). The
+    // defaults keep the original H25 behaviour. IT.Network fork: configurable.
+    struct Limits {
+        size_t max_pairings = 1024;                      // unpaired entries, relay-wide
+        std::chrono::milliseconds pairing_ttl{30000};    // unpaired entry lifetime
+    };
+    Limits limits;
+
+    // IT.Network fork: admission hook for a NEW pair link (after the duplicate
+    // check, before the link is recorded). Returning false ignores the request
+    // exactly like the max_pairings cap does: no reply, the client's own pairing
+    // timeout fires. Optional.
+    std::function<bool(BlindRelaySession& session)> admit_pair;
+
+    // IT.Network fork: live (non-closed) sessions, for accounting and limits.
+    template <class Fn> void for_each_session(Fn&& fn) {
+        for (auto& s : sessions_) fn(*s);
+    }
+    size_t session_count() const { return sessions_.size(); }
+
     // Get or create a pairing by token
     RelayPair& get_or_create_pair(const Token& token);
     void remove_pair(const Token& token);
@@ -353,7 +373,21 @@ public:
     // _pairing, not _streams).
     void on_stream_closed(const std::string& key);
 
+    // IT.Network fork: accounting and limit enforcement.
+    // The channel id given to BlindRelayServer::accept (the client's key).
+    const std::vector<uint8_t>& remote_id() const { return remote_id_; }
+    size_t pending_pairings() const { return pairing_tokens_.size(); }
+    size_t active_streams() const { return streams_.size(); }
+    template <class Fn> void for_each_stream(Fn&& fn) const {
+        for (const auto& [key, stream] : streams_) fn(key, stream);
+    }
+    // Tear down one active relay stream (and, through libudx, its partner).
+    // Same erase-before-destroy order as the unpair path.
+    void destroy_stream(const std::string& key);
+
 private:
+    friend class BlindRelayServer;
+    std::vector<uint8_t> remote_id_;
     BlindRelayServer& server_;
     protomux::Channel* channel_;
     std::shared_ptr<bool> alive_;  // Sentinel for safe async callbacks

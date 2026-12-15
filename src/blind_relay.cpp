@@ -18,6 +18,7 @@
 #include <cstring>
 
 #include "hyperdht/debug.hpp"
+#include "hyperdht/udx.hpp"
 
 namespace hyperdht {
 namespace blind_relay {
@@ -362,6 +363,7 @@ BlindRelaySession* BlindRelayServer::accept(protomux::Mux* mux,
 
     auto session = std::make_unique<BlindRelaySession>(*this, channel);
     auto* ptr = session.get();
+    ptr->remote_id_ = channel_id;
     sessions_.push_back(std::move(session));
     ptr->open();
     return ptr;
@@ -413,7 +415,7 @@ void BlindRelayServer::notify_session_closed(BlindRelaySession* session) {
 
 BlindRelayServer::RelayPair& BlindRelayServer::get_or_create_pair(const Token& token) {
     // H25: evict stale unpaired entries (>30s) on each new pair attempt
-    constexpr auto PAIRING_TTL = std::chrono::seconds(30);
+    const auto PAIRING_TTL = limits.pairing_ttl;
     auto now = std::chrono::steady_clock::now();
     for (auto it = pairings_.begin(); it != pairings_.end(); ) {
         if (!it->second.paired() && (now - it->second.created_at) > PAIRING_TTL) {
@@ -558,8 +560,7 @@ void BlindRelaySession::on_pair(const uint8_t* data, size_t len) {
             msg.is_initiator, key.substr(0, 8).c_str(), msg.id);
 
     // H25: anti-DoS cap on unpaired entries (JS blind-relay has no cap).
-    constexpr size_t MAX_PAIRINGS = 1024;
-    if (server_.pairing_count() >= MAX_PAIRINGS) {
+    if (server_.pairing_count() >= server_.limits.max_pairings) {
         if (!server_.has_pair(key)) return;
     }
     auto& pair = server_.get_or_create_pair(msg.token);
@@ -569,6 +570,13 @@ void BlindRelaySession::on_pair(const uint8_t* data, size_t len) {
     if (pair.has(msg.is_initiator)) {
         DHT_LOG("  [blind-relay-session] Duplicate initiator=%d for token, ignoring\n",
                 msg.is_initiator);
+        return;
+    }
+
+    // IT.Network fork: per-client admission (pairs per key, relay saturation,
+    // bans). Rejected exactly like the cap above: ignored, client times out.
+    if (server_.admit_pair && !server_.admit_pair(*this)) {
+        DHT_LOG("  [blind-relay-session] Pair refused by admission hook\n");
         return;
     }
 
@@ -717,6 +725,14 @@ void BlindRelaySession::on_unpair(const uint8_t* data, size_t len) {
     }
 
     DHT_LOG("  [blind-relay-session] Unpair: token=%s\n", key.substr(0, 8).c_str());
+}
+
+void BlindRelaySession::destroy_stream(const std::string& key) {
+    auto it = streams_.find(key);
+    if (it == streams_.end()) return;
+    auto* stream = it->second;
+    streams_.erase(it);
+    if (stream) udx::destroy_stream_once(stream);
 }
 
 // JS: stream.on('close', () => session._streams.delete(keyString)) (index.js:166)

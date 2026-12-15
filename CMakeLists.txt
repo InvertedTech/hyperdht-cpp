@@ -163,6 +163,7 @@ add_library(hyperdht
     src/ffi_server.cpp
     src/ffi_stream.cpp
     src/ffi_storage.cpp
+    src/ffi_relay.cpp
 )
 target_include_directories(hyperdht PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -361,6 +362,7 @@ if(HYPERDHT_BUILD_TESTS)
     add_unit_test(test_protomux)
     add_unit_test(test_protomux_secretstream)
     add_unit_test(test_blind_relay)
+    add_unit_test(test_relay_node)
     add_unit_test(test_relay_upgrade)
     add_unit_test(test_health)
     add_unit_test(test_nat_sampler)
