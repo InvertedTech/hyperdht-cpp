@@ -311,6 +311,12 @@ public:
     // timeout fires. Optional.
     std::function<bool(BlindRelaySession& session)> admit_pair;
 
+    // IT.Network fork: called once when a relay link leaves its session (unpair,
+    // destroy_stream, session close or teardown, or the stream closing by
+    // itself) with the link's final received byte count, so periodic accounting
+    // does not lose the bytes relayed since its last sample. Optional.
+    std::function<void(const std::string& key, uint32_t local_id, uint64_t bytes_rx)> on_link_closed;
+
     // IT.Network fork: live (non-closed) sessions, for accounting and limits.
     template <class Fn> void for_each_session(Fn&& fn) {
         for (auto& s : sessions_) fn(*s);
@@ -372,6 +378,8 @@ public:
     // (index.js:166). Erase-only — no endMaybe here (JS ties endMaybe to
     // _pairing, not _streams).
     void on_stream_closed(const std::string& key);
+    // IT.Network fork: reports a link leaving streams_ to server_.on_link_closed.
+    void link_closed(const std::string& key, const udx_stream_t* stream);
 
     // IT.Network fork: accounting and limit enforcement.
     // The channel id given to BlindRelayServer::accept (the client's key).

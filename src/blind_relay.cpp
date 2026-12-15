@@ -483,6 +483,7 @@ BlindRelaySession::BlindRelaySession(BlindRelayServer& server,
         streams_.clear();
         for (auto& [key, stream] : streams) {
             if (stream) {
+                link_closed(key, stream);
                 udx_stream_destroy(stream);
             }
         }
@@ -515,6 +516,7 @@ BlindRelaySession::~BlindRelaySession() {
     // Clean up relay streams if not closed via channel close
     for (auto& [key, stream] : streams_) {
         if (stream) {
+            link_closed(key, stream);
             udx_stream_destroy(stream);
         }
     }
@@ -720,6 +722,7 @@ void BlindRelaySession::on_unpair(const uint8_t* data, size_t len) {
         auto* stream = it->second;
         streams_.erase(it);
         if (stream) {
+            link_closed(key, stream);
             udx_stream_destroy(stream);
         }
     }
@@ -732,12 +735,26 @@ void BlindRelaySession::destroy_stream(const std::string& key) {
     if (it == streams_.end()) return;
     auto* stream = it->second;
     streams_.erase(it);
-    if (stream) udx::destroy_stream_once(stream);
+    if (stream) {
+        link_closed(key, stream);
+        udx::destroy_stream_once(stream);
+    }
 }
 
 // JS: stream.on('close', () => session._streams.delete(keyString)) (index.js:166)
+// Reached only for streams still in streams_, i.e. ones that closed by
+// themselves: every destroy path above erases (and reports) first.
 void BlindRelaySession::on_stream_closed(const std::string& key) {
-    streams_.erase(key);
+    auto it = streams_.find(key);
+    if (it == streams_.end()) return;
+    link_closed(key, it->second);
+    streams_.erase(it);
+}
+
+void BlindRelaySession::link_closed(const std::string& key, const udx_stream_t* stream) {
+    if (stream && server_.on_link_closed) {
+        server_.on_link_closed(key, stream->local_id, stream->bytes_rx);
+    }
 }
 
 // ---------------------------------------------------------------------------

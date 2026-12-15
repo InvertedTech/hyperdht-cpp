@@ -223,6 +223,22 @@ void account(hyperdht_relay_s* r) {
 
 void reap(hyperdht_relay_s* r) { r->dead.clear(); }
 
+// A link left its session: count the bytes it received since the last sample.
+void link_closed(hyperdht_relay_s* r, const std::string& key, uint32_t id, uint64_t rx) {
+    uint64_t prev = 0;
+    auto pair = r->pairs.find(key);
+    if (pair != r->pairs.end()) {
+        auto link = pair->second.last_rx.find(id);
+        if (link != pair->second.last_rx.end()) {
+            prev = link->second;
+            pair->second.last_rx.erase(link);
+        }
+    }
+    const uint64_t delta = rx >= prev ? rx - prev : 0;
+    r->stats.bytes_relayed += delta;
+    r->window_bytes += delta;
+}
+
 void retire(RelayConn* c) {
     auto* r = c->relay;
     for (auto it = r->conns.begin(); it != r->conns.end(); ++it) {
@@ -329,6 +345,9 @@ hyperdht_relay_t* hyperdht_relay_create(hyperdht_t* dht, const hyperdht_relay_op
     r->server->limits.max_pairings = o.max_pending_pairings;
     r->server->limits.pairing_ttl = std::chrono::milliseconds(o.pairing_timeout_ms);
     r->server->admit_pair = [r](br::BlindRelaySession& s) { return admit_pair(r, s); };
+    r->server->on_link_closed = [r](const std::string& key, uint32_t id, uint64_t rx) {
+        link_closed(r, key, id, rx);
+    };
 
     r->timer = new uv_timer_t;
     uv_timer_init(dht->dht->loop(), r->timer);
