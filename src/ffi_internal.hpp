@@ -107,6 +107,11 @@ struct hyperdht_stream_s {
     // udx_stream_connect). This shared_ptr prevents the pool from being
     // closed while the stream is active.
     std::shared_ptr<void> socket_keepalive;
+
+    // IT.Network fork: the relay->direct upgrade context, kept so
+    // hyperdht_stream_path can report the path. Null for streams that were
+    // never relayed.
+    std::shared_ptr<void> upgrade;
 };
 
 // ---------------------------------------------------------------------------

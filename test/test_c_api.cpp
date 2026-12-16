@@ -739,6 +739,8 @@ TEST(CAPI, StreamDestroyAbortsBothSides) {
     ASSERT_EQ(ctx.connect_err, 0);
     ASSERT_EQ(ctx.client_open, 1);
     ASSERT_EQ(ctx.server_open, 1);
+    EXPECT_EQ(hyperdht_stream_path(ctx.client_stream), HYPERDHT_STREAM_PATH_DIRECT);
+    EXPECT_EQ(hyperdht_stream_path(ctx.server_stream), HYPERDHT_STREAM_PATH_DIRECT);
 
     hyperdht_stream_destroy(ctx.client_stream);
     ctx.client_stream = nullptr;

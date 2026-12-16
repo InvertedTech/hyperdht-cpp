@@ -196,6 +196,9 @@ struct RelayedPair {
 
         // The connection went through the relay, not a direct path.
         ASSERT_EQ(hyperdht_relay_stats_successes(client_dht), 1);
+        // Both ends report the relayed path (holepunching is disabled).
+        ASSERT_EQ(hyperdht_stream_path(cctx.stream), HYPERDHT_STREAM_PATH_RELAYED);
+        ASSERT_EQ(hyperdht_stream_path(sctx.stream), HYPERDHT_STREAM_PATH_RELAYED);
     }
 
     hyperdht_relay_stats_t stats() {
@@ -271,6 +274,7 @@ TEST(RelayNode, OptionsAreValidated) {
     EXPECT_EQ(closed, 0);  // later loop turn
     EXPECT_TRUE(net.run_until([&] { return closed == 1; }, 5));
     hyperdht_relay_close(nullptr, nullptr, nullptr);  // no crash
+    EXPECT_EQ(hyperdht_stream_path(nullptr), -1);
 
     net.shutdown();
 }

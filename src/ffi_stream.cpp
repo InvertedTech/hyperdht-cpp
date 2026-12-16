@@ -186,6 +186,7 @@ hyperdht_stream_t* hyperdht_stream_open(
     // ---- 4b. Attach the relay→direct upgrade (JS PR #266), if any ----
     // MUST happen before start() so the Duplex installs its firewall with the
     // upgrade taps live. No-op when the connection wasn't relay-emitted.
+    s->upgrade = upgrade_handle;
     hyperdht::relay_upgrade::attach_to_duplex(*s->duplex, upgrade_handle);
 
     // ---- 5. Fire off the header exchange ----
@@ -249,6 +250,15 @@ void hyperdht_stream_destroy(hyperdht_stream_t* stream) {
 int hyperdht_stream_is_open(const hyperdht_stream_t* stream) {
     if (!stream || !stream->duplex) return 0;
     return stream->duplex->is_connected() ? 1 : 0;
+}
+
+int hyperdht_stream_path(const hyperdht_stream_t* stream) {
+    if (!stream) return -1;
+    if (!stream->upgrade) return HYPERDHT_STREAM_PATH_DIRECT;
+    auto* ctx = static_cast<const hyperdht::relay_upgrade::UpgradeContext*>(
+        stream->upgrade.get());
+    return ctx->is_upgraded() && ctx->is_relay_closed()
+        ? HYPERDHT_STREAM_PATH_UPGRADED : HYPERDHT_STREAM_PATH_RELAYED;
 }
 
 int hyperdht_stream_set_on_udp_message(hyperdht_stream_t* stream,

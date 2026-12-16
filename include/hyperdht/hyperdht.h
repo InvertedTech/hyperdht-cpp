@@ -697,6 +697,19 @@ HYPERDHT_API void hyperdht_stream_destroy(hyperdht_stream_t* stream);
  */
 HYPERDHT_API int hyperdht_stream_is_open(const hyperdht_stream_t* stream);
 
+/* IT.Network fork: the network path a stream is using. */
+#define HYPERDHT_STREAM_PATH_DIRECT    0  /**< Never relayed (holepunch or direct). */
+#define HYPERDHT_STREAM_PATH_RELAYED   1  /**< Carried by a blind relay. */
+#define HYPERDHT_STREAM_PATH_UPGRADED  2  /**< Was relayed; now confirmed on the direct path. */
+
+/**
+ * Report the path a stream is using: one of HYPERDHT_STREAM_PATH_*, or -1 for
+ * a NULL stream. A relayed stream reports UPGRADED once the relay-to-direct
+ * upgrade is confirmed and the relay connection is closed. Call on the DHT's
+ * loop thread.
+ */
+HYPERDHT_API int hyperdht_stream_path(const hyperdht_stream_t* stream);
+
 /**
  * Unordered, unreliable encrypted datagrams over the same SecretStream
  * keys as the reliable stream. Mirrors `SecretStreamDuplex::send_udp`
