@@ -2371,8 +2371,12 @@ void run_round1(std::shared_ptr<PunchState> state, Round1Ctx ctx) {
                 proceed();
             } else {
                 auto start = uv_now(state->socket->loop());
+                // The pending timer callback owns the poll function; the
+                // function only refers to itself weakly, so an abandoned
+                // wait does not keep the punch state alive in a cycle.
                 auto poll = std::make_shared<std::function<void()>>();
-                *poll = [state, proceed, start, poll]() mutable {
+                std::weak_ptr<std::function<void()>> weak_poll = poll;
+                *poll = [state, proceed, start, weak_poll]() mutable {
                     if (state->completed) return;
                     bool enough =
                         state->pool->nat_sampler().sampled() >= MIN_SAMPLES ||
@@ -2388,7 +2392,9 @@ void run_round1(std::shared_ptr<PunchState> state, Round1Ctx ctx) {
                         proceed();
                         return;
                     }
-                    state->wait_sampler->pause(100, *poll);
+                    auto self = weak_poll.lock();
+                    if (!self) return;
+                    state->wait_sampler->pause(100, [self]() { (*self)(); });
                 };
                 (*poll)();
             }
