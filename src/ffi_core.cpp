@@ -49,7 +49,8 @@ extern "C" void hyperdht_query_cancel(hyperdht_query_t* q) {
     auto& st = *q->state;
     if (st.done) return;        // already completed — idempotent no-op
     st.cancelled = true;
-    if (st.q) st.q->destroy();  // triggers on_done (which sets st.done)
+    // The lock keeps the Query alive for the whole destroy() call.
+    if (auto q = st.q.lock()) q->destroy();  // triggers on_done (which sets st.done)
 }
 
 extern "C" void hyperdht_query_free(hyperdht_query_t* q) {

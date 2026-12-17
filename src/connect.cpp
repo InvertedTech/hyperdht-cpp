@@ -62,7 +62,10 @@ struct ConnState {
     std::vector<compact::Ipv4Address> relays;  // All relays discovered
     peer_connect::HandshakeResult hs_result;
     std::shared_ptr<const peer_connect::HandshakeRequest> hs_request;
-    std::shared_ptr<query::Query> query;
+    // Weak: the findPeer query's callbacks own this state, and RpcSocket::close drops in-flight requests without
+    // settling them, so a strong reference would leak both when a DHT is destroyed mid-connect. In-flight requests
+    // keep a running query alive.
+    std::weak_ptr<query::Query> query;
     std::weak_ptr<bool> alive;  // Sentinel — expired if HyperDHT destroyed
     rpc::RpcSocket* socket = nullptr;  // Raw pointer, guarded by alive
     HyperDHT* dht = nullptr;  // Raw pointer, guarded by alive
@@ -256,7 +259,7 @@ static void cancel_connect(const std::shared_ptr<ConnState>& state) {
     auto task = std::make_shared<async_utils::UvTimer>(state->socket->loop());
     task->start([state, task, alive] {
         state->passive_timer.reset();
-        if (auto query = std::move(state->query)) query->destroy();
+        if (auto query = std::exchange(state->query, {}).lock()) query->destroy();
         if (*alive) {
             abort_relay_chain(state);
             udx::destroy_stream_once(std::exchange(state->raw_stream, nullptr));
@@ -389,7 +392,7 @@ static void fire_handshake(std::shared_ptr<ConnState> state,
             state->hs_result = hs;
             // Stop the findPeer query — no more contestants needed.
             // JS connect.js:354 break-out equivalent.
-            if (state->query) state->query.reset();
+            state->query.reset();
             state->pending_relays.clear();
             on_handshake_success(state, hs, !hs.server_address.has_value());
         });
@@ -481,7 +484,7 @@ static void start_find_peer(std::shared_ptr<ConnState> state, bool use_cached) {
             // mappings, none of which match what the server's puncher
             // probes back to.
             if (state->hs_result.success) {
-                if (state->query) state->query.reset();
+                state->query.reset();
                 return;
             }
             if (!reply.value.has_value() || reply.value->empty()) return;

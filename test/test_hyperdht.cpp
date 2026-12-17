@@ -1032,7 +1032,7 @@ TEST_P(StorageReadErrors, PreservesStatusAndValueSemantics) {
             ? hyperdht_mutable_get_ex(client, target.data(), 0, on_mutable, on_done, &done)
             : hyperdht_immutable_get_ex(client, target.data(), on_value, on_done, &done);
         ASSERT_NE(handle, nullptr);
-        q = handle->state->q;
+        q = handle->state->q.lock();
     }
     if (outcome == 2) {
         ASSERT_NE(q, nullptr);
@@ -1057,7 +1057,7 @@ TEST_P(StorageReadErrors, PreservesStatusAndValueSemantics) {
     EXPECT_EQ(done.calls, outcome == 4 ? 0 : 1);
     // Release this white-box fixture's explicit query ownership after callbacks.
     if (q) { q->on_done(nullptr); q->on_reply(nullptr); }
-    if (handle) { handle->state->q.reset(); hyperdht_query_free(handle); }
+    if (handle) hyperdht_query_free(handle);
     q.reset(); hyperdht_free(client);
     EXPECT_EQ(uv_loop_close(&loop), 0);
 }

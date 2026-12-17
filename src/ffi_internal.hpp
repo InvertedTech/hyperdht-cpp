@@ -61,7 +61,10 @@ struct hyperdht_server_s {
 //   - Double-free is prevented by the usual `delete h` UB rule — user
 //     must not call free twice (same rule as any C handle).
 struct QueryState {
-    std::shared_ptr<hyperdht::query::Query> q;
+    // Weak: the Query owns its on_reply/on_done callbacks, which own this state, so a
+    // strong reference here would form a cycle and leak every *_ex query. In-flight
+    // requests keep a running Query alive; once it settles nothing needs it.
+    std::weak_ptr<hyperdht::query::Query> q;
     hyperdht_done_cb done_cb = nullptr;
     void* userdata = nullptr;
     bool done = false;
