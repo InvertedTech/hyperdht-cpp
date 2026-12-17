@@ -19,6 +19,7 @@
 #include "hyperdht/query.hpp"
 #include "hyperdht/rpc.hpp"
 #include "hyperdht/rpc_handlers.hpp"
+#include "loop_teardown.hpp"
 
 using namespace hyperdht;
 using namespace hyperdht::query;
@@ -61,6 +62,7 @@ static void make_persistent(RpcSocket& socket) {
 TEST(Query, LoopbackFindNode) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // Create "server" node with some peers in its routing table
     NodeId server_id{};
@@ -134,8 +136,6 @@ TEST(Query, LoopbackFindNode) {
 
     EXPECT_TRUE(query_done) << "Query should complete";
     EXPECT_GE(replies_count, 1u) << "Should get at least one reply";
-
-    uv_loop_close(&loop);
 }
 
 // ---------------------------------------------------------------------------
@@ -149,6 +149,7 @@ TEST(Query, LoopbackFindNode) {
 TEST(Query, CommitTimeoutStillCompletes) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -221,8 +222,6 @@ TEST(Query, CommitTimeoutStillCompletes) {
     EXPECT_GE(commits_seen, 1) << "walk should reach commit with ≥1 tokened node";
     EXPECT_TRUE(query_done) << "query must complete even when every commit times out";
     EXPECT_FALSE(deadline_hit) << "query must settle via commit, not the deadline";
-
-    uv_loop_close(&loop);
 }
 
 // ---------------------------------------------------------------------------
@@ -237,6 +236,7 @@ TEST(Query, CommitTimeoutStillCompletes) {
 TEST(Query, DestroyFromOnReplyEndsWalk) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // Server with a fat routing table so the walk *would* take many steps
     // if we didn't short-circuit.
@@ -307,8 +307,6 @@ TEST(Query, DestroyFromOnReplyEndsWalk) {
     EXPECT_EQ(on_done_count, 1) << "on_done must be invoked exactly once";
     EXPECT_EQ(on_reply_count, 1) << "no on_reply dispatches allowed after destroy()";
     EXPECT_TRUE(q->is_done());
-
-    uv_loop_close(&loop);
 }
 
 TEST(Query, DestroyIsIdempotent) {
@@ -424,6 +422,7 @@ TEST(Query, LiveBootstrapFindNode) {
 TEST(Query, ClosestNodesMirrorsClosestReplies) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x33);
@@ -493,8 +492,6 @@ TEST(Query, ClosestNodesMirrorsClosestReplies) {
         EXPECT_EQ(final_nodes[i].host, final_replies[i].from_addr.host);
         EXPECT_EQ(final_nodes[i].port, final_replies[i].from_addr.port);
     }
-
-    uv_loop_close(&loop);
 }
 
 // ---------------------------------------------------------------------------
@@ -816,13 +813,13 @@ static void run_with_deadline(uv_loop_t& loop, const bool* done,
 TEST(QueryAnnounce, MultiNodePerNodeSigningStores) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     IdNode n1(&loop, 46011);
     IdNode n2(&loop, 46012);
     if (!n1.bound || !n2.bound) {
         n1.close(); n2.close();
         uv_run(&loop, UV_RUN_DEFAULT);
-        uv_loop_close(&loop);
         GTEST_SKIP() << "could not bind fixed loopback ports";
     }
 
@@ -887,8 +884,6 @@ TEST(QueryAnnounce, MultiNodePerNodeSigningStores) {
             EXPECT_TRUE(had) << "every CMD_ANNOUNCE must carry a token";
         }
     }
-
-    uv_loop_close(&loop);
 }
 
 // A node bound to a fixed port with id == peer.id(127.0.0.1:port). Each request

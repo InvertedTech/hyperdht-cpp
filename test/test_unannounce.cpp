@@ -25,6 +25,7 @@
 #include "hyperdht/rpc.hpp"
 #include "hyperdht/rpc_handlers.hpp"
 #include "hyperdht/hyperdht.h"
+#include "loop_teardown.hpp"
 
 using namespace hyperdht;
 using namespace hyperdht::rpc;
@@ -368,6 +369,7 @@ struct Harness {
 TEST(Unannounce, RemovesRecordEndToEnd) {
     Harness h;
     uv_loop_init(&h.loop);
+    LoopTeardown teardown(&h.loop);
 
     NodeId sid{}; sid.fill(0x11);
     RpcSocket server(&h.loop, sid);
@@ -448,7 +450,6 @@ TEST(Unannounce, RemovesRecordEndToEnd) {
         [&](uint16_t) { h.cleanup(); });
 
     uv_run(&h.loop, UV_RUN_DEFAULT);
-    uv_loop_close(&h.loop);
 
     EXPECT_TRUE(announce_stored) << "announce should store one record";
     EXPECT_TRUE(unannounce_done) << "lookup_and_unannounce should complete";
@@ -459,6 +460,7 @@ TEST(Unannounce, RemovesRecordEndToEnd) {
 TEST(Announce, ClearRoutesThroughUnannounceThenAnnounces) {
     Harness h;
     uv_loop_init(&h.loop);
+    LoopTeardown teardown(&h.loop);
 
     NodeId sid{}; sid.fill(0x33);
     RpcSocket server(&h.loop, sid);
@@ -569,7 +571,6 @@ TEST(Announce, ClearRoutesThroughUnannounceThenAnnounces) {
         [&](uint16_t) { h.cleanup(); });
 
     uv_run(&h.loop, UV_RUN_DEFAULT);
-    uv_loop_close(&h.loop);
 
     EXPECT_TRUE(stale_stored) << "stale record should be stored first";
     EXPECT_TRUE(saw_stale_reply) << "clear announce should stream its LOOKUP reply";

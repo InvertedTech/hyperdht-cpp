@@ -17,6 +17,7 @@
 #include "hyperdht/router.hpp"
 #include "hyperdht/rpc.hpp"
 #include "hyperdht/rpc_handlers.hpp"
+#include "loop_teardown.hpp"
 
 using namespace hyperdht;
 using namespace hyperdht::announcer;
@@ -143,6 +144,7 @@ TEST(Announcer, DoubleStartNoop) {
 TEST(Announcer, SignedAnnounceHasEmptyRelayAddresses) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // DHT node: persistent socket + router + handlers (stores announces).
     routing::NodeId sid{};
@@ -262,7 +264,6 @@ TEST(Announcer, SignedAnnounceHasEmptyRelayAddresses) {
     }, 5000, 0);
 
     uv_run(&loop, UV_RUN_DEFAULT);
-    uv_loop_close(&loop);
 
     EXPECT_TRUE(ctx.stored) << "announce record must be stored on the DHT node";
     EXPECT_TRUE(ctx.relays_empty)

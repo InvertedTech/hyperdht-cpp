@@ -12,6 +12,7 @@
 #include "hyperdht/noise_wrap.hpp"
 #include "hyperdht/rpc.hpp"
 #include "hyperdht/rpc_handlers.hpp"
+#include "loop_teardown.hpp"
 
 using namespace hyperdht::rpc;
 using namespace hyperdht::messages;
@@ -70,6 +71,7 @@ static void loopback_cleanup(LoopbackCtx* ctx) {
 TEST(RpcHandlers, PingReply) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -125,8 +127,6 @@ TEST(RpcHandlers, PingReply) {
     EXPECT_TRUE(ctx.has_id) << "PING response should include node ID";
     // JS index.js:641 — `req.sendReply(0, null, false, false)`: PING carries no token.
     EXPECT_FALSE(ctx.has_token) << "PING reply must NOT include a token (JS parity)";
-
-    uv_loop_close(&loop);
 }
 
 TEST(RpcHandlers, LookupShufflesOrdinaryRecordsAndAppendsForward) {
@@ -204,6 +204,7 @@ TEST(RpcHandlers, LookupShufflesOrdinaryRecordsAndAppendsForward) {
 TEST(RpcHandlers, FindNodeReply) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -270,8 +271,6 @@ TEST(RpcHandlers, FindNodeReply) {
     // closer nodes but NO token.
     EXPECT_FALSE(ctx.has_token) << "FIND_NODE reply must NOT include a token (JS parity)";
     EXPECT_EQ(ctx.closer_count, 5u) << "Should return all 5 nodes";
-
-    uv_loop_close(&loop);
 }
 
 // ============================================================================
@@ -306,6 +305,7 @@ static void tokenerr_cleanup(TokenErrCtx* ctx) {
 TEST(RpcHandlers, InvalidTokenRejectedWithErrorReply) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -381,8 +381,6 @@ TEST(RpcHandlers, InvalidTokenRejectedWithErrorReply) {
         << "INVALID_TOKEN reply must include a fresh valid token";
     EXPECT_GT(ctx.closer_count, 0u)
         << "request carried a target → closerNodes included";
-
-    uv_loop_close(&loop);
 }
 
 // ============================================================================
@@ -696,12 +694,12 @@ static void run_announce_test(AnnounceCtx& ctx, uv_loop_t& loop,
     }, 2000, 0);
 
     uv_run(&loop, UV_RUN_DEFAULT);
-    uv_loop_close(&loop);
 }
 
 TEST(RpcHandlers, AnnounceValidSignatureAccepted) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -750,6 +748,7 @@ TEST(RpcHandlers, AnnounceValidSignatureAccepted) {
 TEST(RpcHandlers, AnnTtlMsPropagatesToStoredEntry) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -841,6 +840,7 @@ static void send_refresh_announce(AnnounceCtx* ctx,
 TEST(RpcHandlers, AnnounceRefreshFieldStored) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -884,6 +884,7 @@ TEST(RpcHandlers, AnnounceRefreshFieldStored) {
 TEST(RpcHandlers, AnnounceRefreshPreimageReaddsRecord) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -982,6 +983,7 @@ TEST(RpcHandlers, AnnounceRefreshPreimageReaddsRecord) {
 TEST(RpcHandlers, AnnounceRefreshWrongPreimageDropped) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -1061,6 +1063,7 @@ TEST(RpcHandlers, AnnounceRefreshWrongPreimageDropped) {
 TEST(RpcHandlers, AnnounceTamperedSignatureRejected) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -1101,6 +1104,7 @@ TEST(RpcHandlers, AnnounceTamperedSignatureRejected) {
 TEST(RpcHandlers, AnnounceWrongNamespaceRejected) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -1141,6 +1145,7 @@ TEST(RpcHandlers, AnnounceWrongNamespaceRejected) {
 TEST(RpcHandlers, AnnounceNoSignatureRejected) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -1178,6 +1183,7 @@ TEST(RpcHandlers, AnnounceNoSignatureRejected) {
 TEST(RpcHandlers, UnannounceValidSignatureAccepted) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -1310,12 +1316,12 @@ static void run_storage_test(StorageCtx& ctx, uv_loop_t& loop,
     }, 2000, 0);
 
     uv_run(&loop, UV_RUN_DEFAULT);
-    uv_loop_close(&loop);
 }
 
 // Helper: create server + client + handlers
 struct TestEnv {
     uv_loop_t loop;
+    LoopTeardown teardown{&loop};  // destroyed after the members below
     NodeId server_id;
     std::unique_ptr<RpcSocket> server;
     std::unique_ptr<RpcHandlers> handlers;
@@ -1604,6 +1610,7 @@ static void delayed_ping_cleanup(DelayedPingCtx* ctx) {
 TEST(DelayedPing, ServerRepliesAfterDelay) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -1659,8 +1666,6 @@ TEST(DelayedPing, ServerRepliesAfterDelay) {
         << "Reply arrived too early (elapsed=" << ctx.elapsed_ms << "ms)";
     EXPECT_LE(ctx.elapsed_ms, DELAY_MS + 500)
         << "Reply arrived too late (elapsed=" << ctx.elapsed_ms << "ms)";
-
-    uv_loop_close(&loop);
 }
 
 TEST(DelayedPing, RejectsDelayExceedingClientMax) {
@@ -1688,6 +1693,7 @@ TEST(DelayedPing, RejectsDelayExceedingClientMax) {
 TEST(DelayedPing, ServerDropsDelayAboveItsMax) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x44);
@@ -1739,8 +1745,6 @@ TEST(DelayedPing, ServerDropsDelayAboveItsMax) {
     EXPECT_FALSE(ctx.response_received)
         << "Server must drop the request when delayMs exceeds its max_ping_delay_ms";
     EXPECT_TRUE(ctx.timed_out) << "Client should time out";
-
-    uv_loop_close(&loop);
 }
 
 // ============================================================================
@@ -1856,6 +1860,7 @@ TEST(PingAndSwap, EvictsWhenOldestTimesOut) {
 TEST(PingAndSwap, KeepsOldestWhenItResponds) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // A real "oldest" node that responds to PING.
     NodeId oldest_id{};
@@ -1937,8 +1942,6 @@ TEST(PingAndSwap, KeepsOldestWhenItResponds) {
         << "Oldest (responded) should have been kept";
     EXPECT_FALSE(client.table().has(new_node.id))
         << "New node should NOT have been swapped in";
-
-    uv_loop_close(&loop);
 }
 
 TEST(PingAndSwap, GatedUntilBootstrapped) {
@@ -2087,6 +2090,7 @@ static void down_hint_cleanup(DownHintCtx* ctx) {
 TEST(DownHint, EvictsTargetWhenItTimesOut) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // Server = the node we'll send DOWN_HINT to.
     NodeId server_id{};
@@ -2151,9 +2155,8 @@ TEST(DownHint, EvictsTargetWhenItTimesOut) {
     // check_node() PING now uses retries=3 (tick-1, JS _check default), so the
     // target is evicted at ~4 s (4 transmissions) rather than ~1 s.
     uv_timer_start(&timer, [](uv_timer_t* t) {
-        auto* c = static_cast<DownHintCtx*>(t->data);
-        c->timer = nullptr;
-        down_hint_cleanup(c);
+        // down_hint_cleanup closes the fired timer too.
+        down_hint_cleanup(static_cast<DownHintCtx*>(t->data));
     }, 4600, 0);
 
     uv_run(&loop, UV_RUN_DEFAULT);
@@ -2163,13 +2166,12 @@ TEST(DownHint, EvictsTargetWhenItTimesOut) {
     EXPECT_FALSE(server.table().has(target_id))
         << "Target should have been evicted after PING timeout";
     EXPECT_EQ(server.table().size(), 0u);
-
-    uv_loop_close(&loop);
 }
 
 TEST(DownHint, IgnoresMalformedValue) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0xB1);
@@ -2211,21 +2213,19 @@ TEST(DownHint, IgnoresMalformedValue) {
     timer.data = &ctx;
     ctx.timer = &timer;
     uv_timer_start(&timer, [](uv_timer_t* t) {
-        auto* c = static_cast<DownHintCtx*>(t->data);
-        c->timer = nullptr;
-        down_hint_cleanup(c);
+        // down_hint_cleanup closes the fired timer too.
+        down_hint_cleanup(static_cast<DownHintCtx*>(t->data));
     }, 2000, 0);
 
     uv_run(&loop, UV_RUN_DEFAULT);
     EXPECT_FALSE(ctx.down_hint_replied)
         << "DOWN_HINT with malformed value must be silently dropped";
-
-    uv_loop_close(&loop);
 }
 
 TEST(DownHint, UnknownTargetRepliesButDoesNothing) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0xC1);
@@ -2268,15 +2268,12 @@ TEST(DownHint, UnknownTargetRepliesButDoesNothing) {
     timer.data = &ctx;
     ctx.timer = &timer;
     uv_timer_start(&timer, [](uv_timer_t* t) {
-        auto* c = static_cast<DownHintCtx*>(t->data);
-        c->timer = nullptr;
-        down_hint_cleanup(c);
+        // down_hint_cleanup closes the fired timer too.
+        down_hint_cleanup(static_cast<DownHintCtx*>(t->data));
     }, 2000, 0);
 
     uv_run(&loop, UV_RUN_DEFAULT);
     EXPECT_TRUE(ctx.down_hint_replied);
-
-    uv_loop_close(&loop);
 }
 
 // ============================================================================
@@ -2501,6 +2498,7 @@ TEST(Session, DestructorCancelsPending) {
 TEST(RpcHandlers, UnknownInternalCommandRepliesUnknownCommand) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -2552,13 +2550,12 @@ TEST(RpcHandlers, UnknownInternalCommandRepliesUnknownCommand) {
     EXPECT_EQ(*ctx.error, ERR_UNKNOWN_COMMAND);
     EXPECT_FALSE(ctx.has_token) << "UNKNOWN_COMMAND reply carries no token";
     EXPECT_EQ(ctx.closer_count, 0u) << "no target → no closer nodes";
-
-    uv_loop_close(&loop);
 }
 
 TEST(RpcHandlers, UnknownExternalCommandRepliesUnknownCommand) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId server_id{};
     server_id.fill(0x11);
@@ -2626,8 +2623,6 @@ TEST(RpcHandlers, UnknownExternalCommandRepliesUnknownCommand) {
     EXPECT_FALSE(ctx.has_token) << "UNKNOWN_COMMAND reply carries no token";
     EXPECT_GT(ctx.closer_count, 0u)
         << "request carried a target → closerNodes included";
-
-    uv_loop_close(&loop);
 }
 
 // ============================================================================
@@ -2708,6 +2703,7 @@ TEST(Session, DestroyCancelsCongestionQueuedRequest) {
 TEST(NatSamplerFeed, RequestPathAdvancesRingSampler) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // Server persistent (firewalled_=false) so a request arriving on the
     // server socket is on the EXPECTED socket for our state → sampled.
@@ -2755,8 +2751,6 @@ TEST(NatSamplerFeed, RequestPathAdvancesRingSampler) {
 
     EXPECT_GT(server.ring_sampler().size(), before)
         << "an id-carrying request on the expected socket must feed the ring sampler";
-
-    uv_loop_close(&loop);
 }
 
 // ============================================================================

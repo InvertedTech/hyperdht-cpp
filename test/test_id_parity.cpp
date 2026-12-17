@@ -15,6 +15,7 @@
 #include "hyperdht/dht.hpp"
 #include "hyperdht/rpc.hpp"
 #include "hyperdht/rpc_handlers.hpp"
+#include "loop_teardown.hpp"
 
 using namespace hyperdht;
 using namespace hyperdht::rpc;
@@ -90,6 +91,7 @@ TEST(IdParity, InitialIdIsRandomNotPublicKey) {
 TEST(IdParity, EphemeralSuppressesIdInResponse) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // Server starts ephemeral
     NodeId sid{};
@@ -149,13 +151,12 @@ TEST(IdParity, EphemeralSuppressesIdInResponse) {
     EXPECT_FALSE(ctx.has_id)
         << "Ephemeral server MUST NOT include ID in response "
            "(JS: io.js:488 — id only when ephemeral === false)";
-
-    uv_loop_close(&loop);
 }
 
 TEST(IdParity, PersistentIncludesIdInResponse) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     NodeId sid{};
     sid.fill(0x11);
@@ -220,8 +221,6 @@ TEST(IdParity, PersistentIncludesIdInResponse) {
     ASSERT_TRUE(ctx.received_id.has_value());
     EXPECT_EQ(*ctx.received_id, server.table().id())
         << "Response ID must match server's table ID";
-
-    uv_loop_close(&loop);
 }
 
 // ===========================================================================
@@ -453,6 +452,7 @@ TEST(IdParity, ValidateIdRejectsMismatch) {
 TEST(IdParity, ValidateIdAcceptsCorrectId) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // Server is persistent → sends correct BLAKE2b(host:port) as ID
     NodeId sid{};
@@ -515,8 +515,6 @@ TEST(IdParity, ValidateIdAcceptsCorrectId) {
 
     EXPECT_GT(client.table().size(), table_size_before)
         << "Node with valid ID should be added to our routing table";
-
-    uv_loop_close(&loop);
 }
 
 // ===========================================================================
@@ -526,6 +524,7 @@ TEST(IdParity, ValidateIdAcceptsCorrectId) {
 TEST(IdParity, EphemeralRepliesUnknownCommandForStorage) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // Server stays ephemeral (no make_persistent)
     NodeId sid{};
@@ -597,6 +596,4 @@ TEST(IdParity, EphemeralRepliesUnknownCommandForStorage) {
         << "Ephemeral server must REPLY (UNKNOWN_COMMAND), not drop storage commands";
     ASSERT_TRUE(ctx.error.has_value());
     EXPECT_EQ(*ctx.error, ERR_UNKNOWN_COMMAND);
-
-    uv_loop_close(&loop);
 }

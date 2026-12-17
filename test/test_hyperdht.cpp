@@ -19,6 +19,7 @@
 #include "hyperdht/secret_stream.hpp"
 #include "hyperdht/udx.hpp"
 #include "../src/ffi_internal.hpp"
+#include "loop_teardown.hpp"
 
 using namespace hyperdht;
 
@@ -1968,6 +1969,7 @@ TEST(HyperDHT, BootstrapperHoldsAddressBasedId) {
 TEST(HyperDHT, BootstrapWalkAgainstLoopbackServer) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     // Stand up a loopback RPC server that responds to FIND_NODE via the
     // real RpcHandlers. We deliberately leave its routing table EMPTY:
@@ -2031,12 +2033,12 @@ TEST(HyperDHT, BootstrapWalkAgainstLoopbackServer) {
     bootstrap_server.close();
     dht.destroy();
     uv_run(&loop, UV_RUN_DEFAULT);
-    uv_loop_close(&loop);
 }
 
 TEST(HyperDHT, OnBootstrappedFiresImmediatelyIfAlreadyDone) {
     uv_loop_t loop;
     uv_loop_init(&loop);
+    LoopTeardown teardown(&loop);
 
     routing::NodeId bootstrap_id{};
     bootstrap_id.fill(0xCC);
@@ -2084,7 +2086,6 @@ TEST(HyperDHT, OnBootstrappedFiresImmediatelyIfAlreadyDone) {
     bootstrap_server.close();
     dht.destroy();
     uv_run(&loop, UV_RUN_DEFAULT);
-    uv_loop_close(&loop);
 }
 
 TEST(HyperDHT, DefaultBootstrapNodesMatchJsConstants) {

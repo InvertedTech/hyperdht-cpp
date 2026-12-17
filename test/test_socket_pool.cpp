@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include <uv.h>
 
@@ -568,13 +569,14 @@ TEST_F(SocketPoolTest, DestroyCountsBusyRefusalAndDisarmsRef) {
 TEST_F(SocketPoolTest, DestroyClosesAll) {
     SocketPool pool(&loop_, &udx_);
 
-    pool.acquire();
-    pool.acquire();
-    pool.acquire();
+    std::vector<SocketRef*> refs{pool.acquire(), pool.acquire(), pool.acquire()};
     EXPECT_EQ(pool.size(), 3u);
 
     pool.destroy();
     run_loop();
 
     EXPECT_EQ(pool.size(), 0u);
+    // destroy() keeps still-held refs allocated (see the test above); these
+    // three were never released, so reap them.
+    for (auto* ref : refs) delete ref;
 }

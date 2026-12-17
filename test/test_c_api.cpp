@@ -635,6 +635,7 @@ TEST(CAPI, ServerListeningWaitsForFirstAnnounceCycle) {
     while (!fired && uv_hrtime() < deadline) uv_run(&loop, UV_RUN_ONCE);
     EXPECT_EQ(fired, 1);
 
+    hyperdht_server_close(srv, NULL, NULL);  // consumes srv
     hyperdht_destroy(dht, NULL, NULL);
     seed.close();
     uv_run(&loop, UV_RUN_DEFAULT);
@@ -751,6 +752,7 @@ TEST(CAPI, StreamDestroyAbortsBothSides) {
     hyperdht_stream_destroy(nullptr);  // no crash
 
     hyperdht_keypair_zero(&kp);
+    hyperdht_server_close(srv, nullptr, nullptr);  // consumes srv
     hyperdht_destroy(boot, nullptr, nullptr);
     hyperdht_destroy(a, nullptr, nullptr);
     hyperdht_destroy(b, nullptr, nullptr);

@@ -541,7 +541,8 @@ LanScenarioResult run_lan_scenario(uint16_t lan_port, bool lan_peer_alive,
     if (transport_started) udx_stream_destroy(&transport_peer);
     dht.destroy();
     relay.close();
-    if (lan_peer_alive) lan_peer.close();
+    // Unbound RpcSockets still own heap timers that only close() releases.
+    lan_peer.close();
     uv_run(&loop, UV_RUN_DEFAULT);
     uv_loop_close(&loop);
 
